@@ -61,7 +61,7 @@ class StrategyReport(BaseModel):
     analyst_query: str | None = None
     analyst_confidence: float | None = None
 
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     llm_used: bool = False
     generated_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()

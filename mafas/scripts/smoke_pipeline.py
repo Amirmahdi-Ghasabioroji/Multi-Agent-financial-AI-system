@@ -12,7 +12,7 @@ This exercises the full flow:
 
 Prerequisites (run from anywhere after: cd mafas && pip install -e .):
     * Qdrant running and the corpus ingested   (docker compose up -d)
-    * Ollama running with the model pulled      (ollama serve; ollama pull mistral)
+    * Ollama running with the model pulled      (ollama serve; ollama pull qwen3.8:27b)
 
 Usage:
     python scripts/smoke_pipeline.py
@@ -70,10 +70,10 @@ def check_ollama(use_llm: bool) -> bool:
         warn("skipped", "--no-llm set; agents will use deterministic fallbacks")
         return True
     try:
-        from agents.llm import OllamaClient
+        from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient
 
         url = os.getenv("OLLAMA_URL", "http://localhost:11434")
-        model = os.getenv("OLLAMA_MODEL", "mistral")
+        model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
         client = OllamaClient(url=url, model=model)
         if client.is_available():
             ok("is_available", f"model '{model}' ready at {url}")

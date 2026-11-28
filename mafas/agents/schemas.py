@@ -35,7 +35,7 @@ class MacroBriefing(BaseModel):
     confidence: float = Field(0.0, ge=0.0, le=1.0)
     confidence_breakdown: dict[str, float] = Field(default_factory=dict)
     llm_self_confidence: float | None = None
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     generated_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )

@@ -23,7 +23,7 @@ import pandas as pd
 from dotenv import load_dotenv
 from loguru import logger
 
-from agents.llm import OllamaClient, OllamaError
+from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient, OllamaError
 from agents.risk_metrics import (
     atr_percent,
     average_true_range,
@@ -245,7 +245,7 @@ class RiskAgent:
             universe=list(frames.keys()) or tickers,
             as_of=as_of,
             lookback_days=self.lookback_days,
-            model=self.llm.model if self.llm else "mistral",
+            model=self.llm.model if self.llm else DEFAULT_OLLAMA_MODEL,
         )
         if briefing is not None:
             summary.analyst_query = briefing.query
@@ -345,7 +345,7 @@ def build_risk_agent(with_llm: bool = True) -> RiskAgent:
     llm: OllamaClient | None = None
     if with_llm:
         ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
-        ollama_model = os.getenv("OLLAMA_MODEL", "mistral")
+        ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
         llm = OllamaClient(url=ollama_url, model=ollama_model)
     return RiskAgent(market=market, llm=llm)
 

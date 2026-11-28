@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from loguru import logger
 
 from agents.confidence import composite_confidence
-from agents.llm import OllamaClient, OllamaError
+from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient, OllamaError
 from agents.schemas import KeyPoint, MacroBriefing, SourceCitation
 from rag.embedder import TextEmbedder
 from rag.retriever import VectorRetriever
@@ -268,7 +268,7 @@ def build_analyst_agent() -> AnalystAgent:
     qdrant_url = os.getenv("QDRANT_URL", "http://localhost:6333")
     collection = os.getenv("QDRANT_COLLECTION", "financial_docs")
     ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
-    ollama_model = os.getenv("OLLAMA_MODEL", "mistral")
+    ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
 
     embedder = TextEmbedder()
     retriever = VectorRetriever(qdrant_url, collection, embedder)

@@ -145,7 +145,7 @@ class TradeCard(BaseModel):
 
     verdict: str = Field("", description="LLM (or fallback) qualitative read of the card")
     llm_used: bool = False
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     generated_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )

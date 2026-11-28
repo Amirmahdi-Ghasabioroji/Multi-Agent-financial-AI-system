@@ -12,14 +12,18 @@ class OllamaError(RuntimeError):
     """Raised when the Ollama server is unreachable or returns an error."""
 
 
+# Local Ollama tag. Qwen 3 27B is the project default.
+DEFAULT_OLLAMA_MODEL = "qwen3.8:27b"
+
+
 class OllamaClient:
     """Synchronous wrapper around the Ollama REST API (chat + generate)."""
 
     def __init__(
         self,
         url: str = "http://localhost:11434",
-        model: str = "mistral",
-        timeout: float = 120.0,
+        model: str = DEFAULT_OLLAMA_MODEL,
+        timeout: float = 300.0,
         temperature: float = 0.2,
     ) -> None:
         self.url = url.rstrip("/")
@@ -63,6 +67,10 @@ class OllamaClient:
         }
         if json_mode:
             payload["format"] = "json"
+        # Qwen 3 spends the request on a hidden reasoning trace unless this is off.
+        # The agents need the JSON body, not the trace.
+        if self.model.startswith("qwen"):
+            payload["think"] = False
 
         try:
             with httpx.Client(timeout=self.timeout) as client:

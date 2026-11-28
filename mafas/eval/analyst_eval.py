@@ -30,12 +30,12 @@ def run_analyst_eval(
 
         load_dotenv()
         from agents.analyst import build_analyst_agent
-        from agents.llm import OllamaClient
+        from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient
 
         agent = build_analyst_agent()
         gold = load_gold("rag_queries.json")[:max_queries]
         ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
-        ollama_model = os.getenv("OLLAMA_MODEL", "mistral")
+        ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
         judge_llm = OllamaClient(url=ollama_url, model=ollama_model)
         judge_available = judge_llm.is_available()
 

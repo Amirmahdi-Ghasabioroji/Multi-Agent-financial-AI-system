@@ -57,7 +57,7 @@ class MacroBriefingDTO(BaseModel):
     confidence: float = Field(0.0, ge=0.0, le=1.0)
     confidence_breakdown: dict[str, float] = Field(default_factory=dict)
     llm_self_confidence: float | None = None
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     generated_at: str = ""
 
 
@@ -118,7 +118,7 @@ class RiskSummaryDTO(BaseModel):
     macro_context: str = ""
     narrative: str = ""
     watch_items: list[str] = Field(default_factory=list)
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     llm_used: bool = False
     generated_at: str = ""
 
@@ -167,7 +167,7 @@ class StrategyReportDTO(BaseModel):
     narrative: str = ""
     analyst_query: str | None = None
     analyst_confidence: float | None = None
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     llm_used: bool = False
     generated_at: str = ""
 

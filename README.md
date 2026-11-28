@@ -4,7 +4,7 @@ MAFAS chains four Python agents behind a LangGraph orchestrator. You ask a macro
 or markets question; the system retrieves evidence from a local document corpus,
 scores the risk environment, picks a handful of strategy setups, and simulates
 them against historical price data. Inference runs on a local Ollama model
-(Mistral 7B by default). There are no paid LLM API calls.
+(Qwen 3 27B, tag `qwen3.8:27b`, by default). There are no paid LLM API calls.
 
 A Next.js dashboard wraps the same agent code with conversation history, live
 job progress, report export, and **on-demand evaluation reports** for RAG
@@ -44,7 +44,7 @@ User query
 |-------------|----------|
 | Python 3.10+ | All agent code under `mafas/` |
 | Docker Desktop | Qdrant (required); MySQL + dashboard (optional) |
-| Ollama | Live LLM runs (`ollama pull mistral`) |
+| Ollama | Live LLM runs (`ollama pull qwen3.8:27b`) |
 | Git | Clone this repo |
 
 Optional API keys (free tiers exist):
@@ -148,7 +148,7 @@ Do **not** run the root `docker-compose.yml` at the same time — both bind port
 ### 6. Start Ollama and pull the model
 
 ```powershell
-ollama pull mistral
+ollama pull qwen3.8:27b
 ollama serve
 ```
 
@@ -216,7 +216,7 @@ first `docker compose up`.
 ### 3. Start Ollama on the host
 
 ```powershell
-ollama pull mistral
+ollama pull qwen3.8:27b
 ```
 
 The backend container reaches the host LLM via `host.docker.internal` (Docker
@@ -380,7 +380,7 @@ npm run lint
 | `QDRANT_URL` | `http://localhost:6333` | Vector database |
 | `QDRANT_COLLECTION` | `financial_docs` | Collection name |
 | `OLLAMA_URL` | `http://localhost:11434` | Local LLM |
-| `OLLAMA_MODEL` | `mistral` | Model tag |
+| `OLLAMA_MODEL` | `qwen3.8:27b` | Model tag |
 | `CACHE_DIR` | `./data/cache` | Twelve Data disk cache |
 | `FRED_API_KEY` | (empty) | Optional FRED access |
 | `TWELVE_DATA_API_KEY` | (empty) | Optional; yfinance fallback if unset |

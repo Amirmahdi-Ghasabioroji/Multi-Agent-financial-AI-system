@@ -76,7 +76,7 @@ class RiskSummary(BaseModel):
     narrative: str = ""
     watch_items: list[str] = Field(default_factory=list)
 
-    model: str = "mistral"
+    model: str = "qwen3.8:27b"
     llm_used: bool = False
     generated_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()

@@ -65,7 +65,7 @@ Per setup, `ExecutionAgent.simulate()`:
 ### Design philosophy
 
 **Hybrid** across all agents: deterministic, testable logic is the source of
-truth; a local Ollama LLM (Mistral 7B) adds natural-language layers and **always
+truth; a local Ollama LLM (Qwen 3 27B, `qwen3.8:27b`) adds natural-language layers and **always
 degrades gracefully** when unavailable. No paid LLM APIs. Optional Twelve Data key
 for execution history only.
 
@@ -120,7 +120,7 @@ factory functions or `run()` time where possible.
 - **Qdrant**: no account needed. `mafas/docker-compose.yml` runs Qdrant alone;
   root `docker-compose.yml` runs the full dashboard. **Do not run both** — same
   ports. Healthcheck: `/readyz` (not `/health`).
-- **Ollama**: `ollama pull mistral` + `ollama serve` → `http://localhost:11434`.
+- **Ollama**: `ollama pull qwen3.8:27b` + `ollama serve` → `http://localhost:11434`.
 - **HF Hub** `HF_TOKEN` warning on embedder load is harmless (anonymous download
   for `all-MiniLM-L6-v2`).
 
@@ -228,7 +228,7 @@ mafas/
 
 - `brief(query, ...) -> MacroBriefing`. **Read-only** over Qdrant.
 - Retrieves top_k=8 (score_threshold 0.30), builds numbered context with
-  `<source_data>` tags (prompt-injection hardening), asks Mistral for JSON.
+  `<source_data>` tags (prompt-injection hardening), asks the local model for JSON.
 - **Composite routing confidence** (`confidence.py`): retrieval, diversity, recency
   only (renormalised). ``llm_self`` is stored on the breakdown and on
   ``llm_self_confidence`` for display/eval — it does **not** enter
@@ -373,7 +373,7 @@ FOMC chunks — expected retrieval behaviour.
 ```powershell
 cd mafas
 docker compose up -d          # Qdrant only (or use root compose for dashboard)
-ollama serve                  # + ollama pull mistral (once)
+ollama serve                  # + ollama pull qwen3.8:27b (once)
 .\.venv\Scripts\python -m rag.corpus_builder
 
 # Individual agents

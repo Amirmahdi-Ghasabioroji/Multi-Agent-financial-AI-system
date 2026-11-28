@@ -66,7 +66,7 @@ services:
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-financial_docs}
       # host.docker.internal works on Docker Desktop; on Linux override OLLAMA_URL in .env with your host IP.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-mistral}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.8:27b}
       CACHE_DIR: /app/mafas/data/cache
       FRED_API_KEY: ${FRED_API_KEY:-}
       TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}

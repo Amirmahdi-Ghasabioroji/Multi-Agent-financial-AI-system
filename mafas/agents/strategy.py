@@ -24,7 +24,7 @@ import os
 from dotenv import load_dotenv
 from loguru import logger
 
-from agents.llm import OllamaClient, OllamaError
+from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient, OllamaError
 from agents.risk_schemas import RiskSummary
 from agents.schemas import MacroBriefing
 from agents.strategy_playbooks import PLAYBOOKS, rank_playbooks
@@ -343,7 +343,7 @@ class StrategyAgent:
             universe=list(risk.universe),
             candidate_scores=candidate_scores,
             suppressed=suppressed,
-            model=self.llm.model if self.llm else "mistral",
+            model=self.llm.model if self.llm else DEFAULT_OLLAMA_MODEL,
         )
         if briefing is not None:
             report.analyst_query = briefing.query
@@ -384,7 +384,7 @@ def build_strategy_agent(with_llm: bool = True) -> StrategyAgent:
     llm: OllamaClient | None = None
     if with_llm:
         ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
-        ollama_model = os.getenv("OLLAMA_MODEL", "mistral")
+        ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
         llm = OllamaClient(url=ollama_url, model=ollama_model)
     return StrategyAgent(llm=llm)
 
