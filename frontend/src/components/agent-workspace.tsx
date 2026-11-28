@@ -1,5 +1,6 @@
 "use client";
 
+import { EvidenceWindow } from "@/components/evidence-window";
 import {
   Badge,
   ErrorState,
@@ -125,6 +126,9 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
   const [lookback, setLookback] = useState(90);
   const [demo, setDemo] = useState(true);
   const [useLlm, setUseLlm] = useState(true);
+  const [dateAfter, setDateAfter] = useState("");
+  const [dateBefore, setDateBefore] = useState("");
+  const [docType, setDocType] = useState("");
   const [primaryJson, setPrimaryJson] = useState("");
   const [secondaryJson, setSecondaryJson] = useState("");
   const [advancedJson, setAdvancedJson] = useState("");
@@ -142,6 +146,9 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
     setPrimaryJson("");
     setSecondaryJson("");
     setAdvancedJson("");
+    setDateAfter("");
+    setDateBefore("");
+    setDocType("");
     setError("");
   };
 
@@ -185,6 +192,10 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
       payload = {
         query: query.trim(),
         demo_mode: demo,
+        use_llm: useLlm,
+        ...(dateAfter ? { date_after: dateAfter } : {}),
+        ...(dateBefore ? { date_before: dateBefore } : {}),
+        ...(docType ? { doc_type: docType } : {}),
       };
     } else if (kind === "risk") {
       payload = {
@@ -295,6 +306,19 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
             </div>
           </Panel>
 
+          {kind === "analyst" && (
+            <Panel>
+              <EvidenceWindow
+                dateAfter={dateAfter}
+                dateBefore={dateBefore}
+                docType={docType}
+                onDateAfter={setDateAfter}
+                onDateBefore={setDateBefore}
+                onDocType={setDocType}
+              />
+            </Panel>
+          )}
+
           {kind !== "analyst" && (
             <Panel>
               <SectionHeading
@@ -336,16 +360,11 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
             <SectionHeading eyebrow="Runtime" title="Model & data controls" />
             <div className="grid grid-2">
               <label className="toggle-line">
-                <span>
-                  {kind === "analyst"
-                    ? "LLM synthesis required in live mode"
-                    : "LLM synthesis"}
-                </span>
+                <span>LLM synthesis</span>
                 <input
                   type="checkbox"
                   className="toggle"
                   checked={useLlm}
-                  disabled={kind === "analyst"}
                   onChange={(event) => setUseLlm(event.target.checked)}
                 />
               </label>

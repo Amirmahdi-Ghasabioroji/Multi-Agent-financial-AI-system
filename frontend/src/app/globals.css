@@ -1713,6 +1713,85 @@ h3 {
   gap: 6px;
 }
 
+.reading-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reading-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.cite-chip {
+  display: inline-flex;
+  min-height: 22px;
+  margin: 0 3px;
+  padding: 0 7px;
+  vertical-align: baseline;
+  font-family: var(--font-geist-mono), monospace;
+}
+
+.claim-copy {
+  line-height: 1.65;
+}
+
+.claim-source {
+  margin-top: 8px;
+}
+
+.evidence-window-note {
+  margin: 8px 0 14px;
+  font-size: 0.75rem;
+}
+
+.skeptic-list {
+  margin-top: 12px;
+}
+
+.skeptic-finding {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.skeptic-finding header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skeptic-finding p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.memo-grid {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+
+.memo-grid dt {
+  color: var(--faint);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.memo-grid dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
 .sparkline-label {
   font-size: 0.72rem;
   color: var(--faint);

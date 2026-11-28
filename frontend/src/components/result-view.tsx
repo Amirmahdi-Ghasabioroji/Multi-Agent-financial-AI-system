@@ -1,5 +1,7 @@
+import { DecisionMemo, ReadingControls, SkepticPanel } from "@/components/decision-desk";
 import { Badge, Metric, SectionHeading } from "@/components/ui";
-import { useId } from "react";
+import { DEFAULT_READING, loadReadingPrefs, saveReadingPrefs, sectionOrder, type ResultSection } from "@/lib/reading";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import {
   asRecord,
   asStringList,
@@ -86,24 +88,75 @@ function BarList({
   );
 }
 
-function ListBlock({
-  title,
-  values,
-  risk,
-}: {
-  title: string;
-  values: string[];
-  risk?: boolean;
-}) {
-  if (!values.length) return null;
+function evidenceWindowNote(data: JsonRecord): string {
+  const after = data.evidence_after ? String(data.evidence_after) : "";
+  const asOf = data.as_of ? String(data.as_of) : "";
+  const docType = data.doc_type ? String(data.doc_type) : "";
+  if (!after && !asOf && !docType) return "";
+  return [
+    "Evidence window",
+    after ? `from ${shortDate(after)}` : "",
+    asOf ? `as of ${shortDate(asOf)}` : "",
+    docType ? `· ${titleCase(docType)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function citationAt(citations: Citation[], marker: number): Citation | undefined {
   return (
-    <div>
-      <h3>{title}</h3>
-      <ul className={`key-list ${risk ? "risk-list" : ""}`}>
-        {values.map((value, index) => (
-          <li key={`${value}-${index}`}>{value}</li>
-        ))}
-      </ul>
+    citations.find((item) => item.index === marker) ?? citations[marker - 1]
+  );
+}
+
+function ClaimText({
+  text,
+  citations,
+  enabled,
+}: {
+  text: string;
+  citations: Citation[];
+  enabled: boolean;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  if (!enabled) return <p className="muted claim-copy">{text}</p>;
+  const parts = text.split(/(\[\d+\])/g);
+  const source = open == null ? undefined : citationAt(citations, open);
+  return (
+    <div className="claim-block">
+      <p className="muted claim-copy">
+        {parts.map((part, index) => {
+          const match = /^\[(\d+)\]$/.exec(part);
+          if (!match) return <Fragment key={`${part}-${index}`}>{part}</Fragment>;
+          const marker = Number(match[1]);
+          return (
+            <button
+              key={`${part}-${index}`}
+              type="button"
+              className={`chip cite-chip ${open === marker ? "chip-active" : ""}`}
+              aria-expanded={open === marker}
+              onClick={() => setOpen((current) => (current === marker ? null : marker))}
+            >
+              {part}
+            </button>
+          );
+        })}
+      </p>
+      {source && (
+        <article className="citation-card claim-source">
+          <header>
+            <strong>
+              [{open}] {source.title ?? source.source ?? "Retrieved chunk"}
+            </strong>
+          </header>
+          {source.excerpt && <p>{source.excerpt}</p>}
+          <div className="citation-meta">
+            {source.doc_type && <span>{source.doc_type}</span>}
+            {source.date && <span>{shortDate(source.date)}</span>}
+            {source.score !== undefined && <span>Relevance {percent(source.score)}</span>}
+          </div>
+        </article>
+      )}
     </div>
   );
 }
@@ -147,7 +200,13 @@ function CitationCards({ citations }: { citations: Citation[] }) {
   );
 }
 
-function AnalystResult({ data }: { data: JsonRecord }) {
+function AnalystResult({
+  data,
+  showCitations = true,
+}: {
+  data: JsonRecord;
+  showCitations?: boolean;
+}) {
   if (!Object.keys(data).length) return null;
   const confidence = getValue(data, ["confidence", "overall_confidence", "score"]);
   const summary = getValue(data, ["summary", "executive_summary", "overview"]);
@@ -156,25 +215,32 @@ function AnalystResult({ data }: { data: JsonRecord }) {
     "confidence_components",
     "scores",
   ]);
-  const points = asStringList(
-    Array.isArray(data.key_points)
-      ? data.key_points.map((item) => {
-          const point = asRecord(item);
-          return String(point.point ?? item);
-        })
-      : getValue(data, ["key_findings", "findings", "thesis"]),
-  );
+  const points = Array.isArray(data.key_points)
+    ? data.key_points.map((item) => {
+        if (typeof item === "string") return { point: item, citations: [] as number[] };
+        const point = asRecord(item);
+        const linked = Array.isArray(point.citations)
+          ? point.citations.map((value) => Number(value)).filter((value) => Number.isFinite(value))
+          : [];
+        return { point: String(point.point ?? ""), citations: linked };
+      })
+    : asStringList(getValue(data, ["key_findings", "findings", "thesis"])).map((point) => ({
+        point,
+        citations: [] as number[],
+      }));
   const risks = asStringList(
     getValue(data, ["risks", "risk_factors", "caveats", "limitations"]),
   );
   const rawCitations =
     getValue(data, ["citations", "sources", "evidence"]) ?? [];
   const citations = Array.isArray(rawCitations)
-    ? rawCitations.map((item) =>
+    ? rawCitations.map((item, index) =>
         typeof item === "string"
-          ? ({ title: item } as Citation)
+          ? ({ title: item, index: index + 1 } as Citation)
           : ({
               ...(item as Citation),
+              index: Number(asRecord(item).index) || index + 1,
+              doc_type: String(asRecord(item).doc_type ?? ""),
               title:
                 String(asRecord(item).doc_type ?? "") ||
                 (item as Citation).title,
@@ -185,6 +251,7 @@ function AnalystResult({ data }: { data: JsonRecord }) {
             } as Citation),
       )
     : [];
+  const ungrounded = new Set(asStringList(data.ungrounded_claims));
 
   return (
     <>
@@ -199,19 +266,59 @@ function AnalystResult({ data }: { data: JsonRecord }) {
           }
         />
         {summary !== undefined && (
-          <p className="muted" style={{ lineHeight: 1.65, marginBottom: 16 }}>
-            {String(summary)}
+          <ClaimText
+            text={String(summary)}
+            citations={citations}
+            enabled={showCitations}
+          />
+        )}
+        {evidenceWindowNote(data) && (
+          <p className="faint evidence-window-note">
+            {evidenceWindowNote(data)}. Later documents were not retrieved.
           </p>
         )}
         <BarList values={numericEntries(breakdown)} />
       </section>
       {(points.length > 0 || risks.length > 0) && (
         <section className="result-section grid grid-2">
-          <ListBlock title="Key points" values={points} />
-          <ListBlock title="Risks & caveats" values={risks} risk />
+          <div>
+            <h3>Key points</h3>
+            {points.length ? (
+              <ul className="key-list">
+                {points.map((item, index) => (
+                  <li key={`${item.point}-${index}`}>
+                    <ClaimText
+                      text={item.point}
+                      citations={citations}
+                      enabled={showCitations}
+                    />
+                    {showCitations && ungrounded.has(item.point) && (
+                      <Badge tone="amber">No source link</Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No key points returned.</p>
+            )}
+          </div>
+          <div>
+            <h3>Risks & caveats</h3>
+            {risks.length ? (
+              <ul className="key-list risk-list">
+                {risks.map((risk, index) => (
+                  <li key={`${risk}-${index}`}>
+                    <ClaimText text={risk} citations={citations} enabled={showCitations} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No risks returned.</p>
+            )}
+          </div>
         </section>
       )}
-      <CitationCards citations={citations} />
+      {showCitations && <CitationCards citations={citations} />}
     </>
   );
 }
@@ -384,7 +491,13 @@ function RiskResult({ data }: { data: JsonRecord }) {
   );
 }
 
-function StrategyResult({ data }: { data: JsonRecord }) {
+function StrategyResult({
+  data,
+  showSuppressed = true,
+}: {
+  data: JsonRecord;
+  showSuppressed?: boolean;
+}) {
   if (!Object.keys(data).length) return null;
   const bias = asRecord(getValue(data, ["macro_bias", "bias", "market_bias"]));
   const candidates = Array.isArray(data.candidate_scores)
@@ -429,7 +542,7 @@ function StrategyResult({ data }: { data: JsonRecord }) {
         />
         <BarList values={scores} />
       </section>
-      <div className="grid grid-2">
+      <div className={showSuppressed ? "grid grid-2" : ""}>
         <section className="result-section">
           <h3>Candidate setups</h3>
           {setups.length ? (
@@ -461,6 +574,7 @@ function StrategyResult({ data }: { data: JsonRecord }) {
             <p className="muted">No candidate setups returned.</p>
           )}
         </section>
+        {showSuppressed && (
         <section className="result-section">
           <h3>Suppressed by guardrails</h3>
           {suppressed.length ? (
@@ -501,6 +615,7 @@ function StrategyResult({ data }: { data: JsonRecord }) {
             <p className="muted">No strategies were suppressed.</p>
           )}
         </section>
+        )}
       </div>
     </>
   );
@@ -1058,7 +1173,13 @@ function ExecutionResult({
   );
 }
 
-function AggregateResult({ data }: { data: JsonRecord }) {
+function AggregateResult({
+  data,
+  showRoute = true,
+}: {
+  data: JsonRecord;
+  showRoute?: boolean;
+}) {
   if (!Object.keys(data).length) return null;
   const decision = getValue(data, [
     "decision",
@@ -1085,7 +1206,12 @@ function AggregateResult({ data }: { data: JsonRecord }) {
           </Badge>
         }
       />
-      <div className="grid grid-2">
+      {evidenceWindowNote(data) && (
+        <p className="faint evidence-window-note">
+          {evidenceWindowNote(data)}. Retrieval could not see later documents.
+        </p>
+      )}
+      <div className={showRoute ? "grid grid-2" : ""}>
         <div className="callout">
           {noTrade ? <CircleOff size={20} /> : <CheckCircle2 size={20} />}
           <div>
@@ -1100,6 +1226,7 @@ function AggregateResult({ data }: { data: JsonRecord }) {
             </p>
           </div>
         </div>
+        {showRoute && (
         <div className="callout">
           <Compass size={20} />
           <div>
@@ -1107,6 +1234,7 @@ function AggregateResult({ data }: { data: JsonRecord }) {
             <p>{Array.isArray(route) ? route.join(" → ") : String(route ?? "Standard pipeline")}</p>
           </div>
         </div>
+        )}
       </div>
       {errorList.length > 0 && (
         <div className="error-box" style={{ marginTop: 14 }}>
@@ -1166,6 +1294,47 @@ export function ResultView({
       ? { ...root, ...asRecord(root.aggregate) }
       : root;
   const executionComparison = asRecord(root.execution_comparison);
+  const skeptic = asRecord(root.skeptic);
+  const [prefs, setPrefs] = useState(DEFAULT_READING);
+
+  useEffect(() => {
+    setPrefs(loadReadingPrefs());
+  }, []);
+
+  const updatePrefs = (next: typeof prefs) => {
+    setPrefs(next);
+    saveReadingPrefs(next);
+  };
+
+  const sections: Record<ResultSection, ReactNode> = {
+    decision: <AggregateResult data={aggregate} showRoute={prefs.showRoute} />,
+    skeptic: <SkepticPanel data={skeptic} />,
+    memo: <DecisionMemo result={root} />,
+    analyst: <AnalystResult data={analyst} showCitations={prefs.showCitations} />,
+    risk: <RiskResult data={risk} />,
+    strategy: (
+      <StrategyResult data={strategy} showSuppressed={prefs.showSuppressed} />
+    ),
+    execution: (
+      <>
+        {Object.keys(executionComparison).length > 0 && (
+          <ExecutionComparisonPanel comparison={executionComparison} />
+        )}
+        {executionCards.length > 0 ? (
+          executionCards.map((card, index) => (
+            <ExecutionResult
+              data={card}
+              key={index}
+              index={index}
+              total={executionCards.length}
+            />
+          ))
+        ) : (
+          <ExecutionResult data={execution} />
+        )}
+      </>
+    ),
+  };
 
   return (
     <div className="result-shell">
@@ -1174,8 +1343,9 @@ export function ResultView({
           <p className="eyebrow">{partial ? "Live partial result" : "Completed research packet"}</p>
           <h2>{partial ? "Agents are still working" : "MAFAS analysis output"}</h2>
           <p>
-            Structured model output for research and simulation. Verify every
-            material fact against primary sources.
+            Structured model output for research and simulation. Switch the
+            reading without re-running. Verify every material fact against the
+            cited source.
           </p>
         </div>
         <Badge tone={partial ? "amber" : "teal"}>
@@ -1183,25 +1353,10 @@ export function ResultView({
           {partial ? "Streaming" : "Final"}
         </Badge>
       </div>
-      <AggregateResult data={aggregate} />
-      <AnalystResult data={analyst} />
-      <RiskResult data={risk} />
-      <StrategyResult data={strategy} />
-      {Object.keys(executionComparison).length > 0 && (
-        <ExecutionComparisonPanel comparison={executionComparison} />
-      )}
-      {executionCards.length > 0 ? (
-        executionCards.map((card, index) => (
-          <ExecutionResult
-            data={card}
-            key={index}
-            index={index}
-            total={executionCards.length}
-          />
-        ))
-      ) : (
-        <ExecutionResult data={execution} />
-      )}
+      <ReadingControls prefs={prefs} onChange={updatePrefs} />
+      {sectionOrder(prefs).map((section) => (
+        <Fragment key={section}>{sections[section]}</Fragment>
+      ))}
       {!Object.keys(analyst).length &&
         !Object.keys(risk).length &&
         !Object.keys(strategy).length &&

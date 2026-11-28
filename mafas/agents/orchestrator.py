@@ -174,6 +174,9 @@ class RiskPipeline:
         try:
             briefing = self.analyst.brief(
                 query,
+                doc_type=state.get("doc_type") or None,
+                date_after=state.get("date_after") or None,
+                date_before=state.get("date_before") or None,
                 conversation_context=state.get("conversation_context") or None,
                 use_llm=bool(state.get("use_llm", True)),
             )
@@ -392,6 +395,9 @@ class RiskPipeline:
         use_llm: bool = True,
         conversation_context: str | None = None,
         progress_callback: Callable[[str, dict[str, Any]], None] | None = None,
+        date_after: str | None = None,
+        date_before: str | None = None,
+        doc_type: str | None = None,
     ) -> PipelineResult:
         """Execute the graph for a query and return the aggregated result."""
         previous_callback = self._progress_callback
@@ -404,6 +410,9 @@ class RiskPipeline:
             "tickers": tickers or [],
             "use_llm": use_llm,
             "conversation_context": (conversation_context or "")[-8_000:],
+            "date_after": date_after or "",
+            "date_before": date_before or "",
+            "doc_type": doc_type or "",
             "analyst_attempts": 0,
             "cards": [],
             "route_log": [],
@@ -417,6 +426,9 @@ class RiskPipeline:
                 query=final.get("query", query),
                 original_query=final.get("original_query", query),
                 tickers=final.get("tickers", []),
+                as_of=date_before or "",
+                evidence_after=date_after or "",
+                doc_type=doc_type or "",
                 decision=final.get("decision") or "no_trade",
                 no_trade_reason=final.get("no_trade_reason", ""),
                 briefing=final.get("briefing"),
@@ -428,6 +440,9 @@ class RiskPipeline:
                 route_log=final.get("route_log", []),
                 errors=final.get("errors", []),
             )
+            from agents.skeptic import review_pipeline
+
+            result.skeptic = review_pipeline(result)
             self._emit(
                 "pipeline_completed",
                 decision=result.decision,
@@ -462,11 +477,21 @@ def main() -> int:
     parser.add_argument("tickers", nargs="*", help="Extra tickers beyond the default watchlist.")
     parser.add_argument("--lookback", type=int, default=252, help="Risk history window.")
     parser.add_argument("--no-llm", action="store_true", help="Deterministic only; skip Ollama.")
+    parser.add_argument("--as-of", default=None, help="Hide documents dated after YYYY-MM-DD.")
+    parser.add_argument("--date-after", default=None, help="Only documents dated on/after YYYY-MM-DD.")
+    parser.add_argument("--doc-type", default=None, help="Limit retrieval to one document type.")
     args = parser.parse_args()
 
     pipeline = build_pipeline(with_llm=not args.no_llm)
     pipeline.risk.lookback_days = args.lookback
-    result = pipeline.run(args.query, tickers=args.tickers, use_llm=not args.no_llm)
+    result = pipeline.run(
+        args.query,
+        tickers=args.tickers,
+        use_llm=not args.no_llm,
+        date_after=args.date_after,
+        date_before=args.as_of,
+        doc_type=args.doc_type,
+    )
     print("\n" + result.render() + "\n")
     return 0
 

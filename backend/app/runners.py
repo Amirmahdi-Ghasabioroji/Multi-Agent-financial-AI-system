@@ -12,6 +12,57 @@ from backend.app.jobs import EventEmitter, JobRunner, json_safe
 DEMO_TIMESTAMP = "2026-01-15T12:00:00+00:00"
 
 
+def _apply_demo_window(briefing: dict[str, Any], payload: dict[str, Any]) -> None:
+    """Drop frozen citations that fall outside the requested evidence window."""
+    date_after = str(payload.get("date_after") or "")
+    date_before = str(payload.get("date_before") or "")
+    doc_type = str(payload.get("doc_type") or "")
+    if not date_after and not date_before and not doc_type:
+        return
+    kept: list[dict[str, Any]] = []
+    for citation in briefing.get("citations") or []:
+        if doc_type and citation.get("doc_type") != doc_type:
+            continue
+        date = str(citation.get("date") or "")
+        if date_after and date < date_after:
+            continue
+        if date_before and date > date_before:
+            continue
+        kept.append(citation)
+    for index, citation in enumerate(kept, start=1):
+        citation["index"] = index
+    briefing["citations"] = kept
+    if not kept:
+        briefing["summary"] = (
+            "Insufficient evidence inside the selected window. "
+            "No demo source is dated inside those bounds."
+        )
+        briefing["summary_citations"] = []
+        briefing["key_points"] = []
+        briefing["ungrounded_claims"] = []
+        briefing["confidence"] = 0.0
+        return
+    briefing["key_points"] = [
+        {
+            "point": f"{citation.get('excerpt', '')} [{citation['index']}]",
+            "citations": [citation["index"]],
+            "confidence": citation.get("score", 0.5),
+        }
+        for citation in kept
+    ]
+    briefing["summary"] = " ".join(
+        str(point["point"]) for point in briefing["key_points"][:2]
+    )
+    briefing["summary_citations"] = [
+        point["citations"][0] for point in briefing["key_points"][:2]
+    ]
+    briefing["ungrounded_claims"] = []
+    briefing["confidence"] = round(
+        sum(float(citation.get("score") or 0.0) for citation in kept) / len(kept),
+        2,
+    )
+
+
 def _demo_fixture(payload: dict[str, Any]) -> dict[str, Any]:
     """Return deterministic, schema-shaped data for dashboard demonstrations."""
     query = str(
@@ -22,9 +73,14 @@ def _demo_fixture(payload: dict[str, Any]) -> dict[str, Any]:
     briefing = {
         "query": query,
         "summary": (
-            "Inflation is moderating while policy remains restrictive, supporting "
+            "Inflation is moderating while policy remains restrictive [1], supporting "
             "quality equities but leaving duration-sensitive assets exposed to rate repricing."
         ),
+        "summary_citations": [1],
+        "ungrounded_claims": [],
+        "as_of": str(payload.get("date_before") or ""),
+        "evidence_after": str(payload.get("date_after") or ""),
+        "doc_type": str(payload.get("doc_type") or ""),
         "key_points": [
             {
                 "point": "Disinflation keeps eventual easing in view.",
@@ -66,6 +122,7 @@ def _demo_fixture(payload: dict[str, Any]) -> dict[str, Any]:
         "model": "demo-deterministic",
         "generated_at": DEMO_TIMESTAMP,
     }
+    _apply_demo_window(briefing, payload)
     per_asset = [
         {
             "ticker": ticker,
@@ -257,7 +314,7 @@ def _demo_fixture(payload: dict[str, Any]) -> dict[str, Any]:
         "model": "demo-deterministic",
         "generated_at": DEMO_TIMESTAMP,
     }
-    return {
+    fixture = {
         "demo_mode": True,
         "query": query,
         "original_query": query,
@@ -285,11 +342,19 @@ def _demo_fixture(payload: dict[str, Any]) -> dict[str, Any]:
             "best_pnl": f"Trend Following | {primary}",
             "lowest_drawdown": f"Trend Following | {primary}",
         },
+        "as_of": str(payload.get("date_before") or ""),
+        "evidence_after": str(payload.get("date_after") or ""),
+        "doc_type": str(payload.get("doc_type") or ""),
         "analyst_attempts": 1,
         "route_log": ["analyst(attempt=1)", "risk", "strategy", "execution"],
         "errors": [],
         "generated_at": DEMO_TIMESTAMP,
     }
+    ensure_core_import_path()
+    from agents.skeptic import review_mapping
+
+    fixture["skeptic"] = review_mapping(fixture)
+    return fixture
 
 
 def _context_text(context: Any) -> str | None:
@@ -315,6 +380,9 @@ def _pipeline_runner(payload: dict[str, Any], emit: EventEmitter) -> Any:
         "query": payload["query"],
         "tickers": payload.get("tickers") or [],
         "use_llm": bool(payload.get("use_llm", True)),
+        "date_after": payload.get("date_after") or None,
+        "date_before": payload.get("date_before") or None,
+        "doc_type": payload.get("doc_type") or None,
     }
     signature = inspect.signature(pipeline.run)
     context = _context_text(payload.get("context"))
@@ -351,7 +419,9 @@ def _analyst_runner(payload: dict[str, Any], emit: EventEmitter) -> Any:
         query=payload["query"],
         doc_type=payload.get("doc_type"),
         date_after=payload.get("date_after"),
+        date_before=payload.get("date_before"),
         conversation_context=_context_text(payload.get("context")),
+        use_llm=bool(payload.get("use_llm", True)),
     )
     return json_safe(result)
 

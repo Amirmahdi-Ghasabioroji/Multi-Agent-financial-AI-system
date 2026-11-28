@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from agents.execution_schemas import ExecutionComparison, TradeCard
 from agents.risk_schemas import RiskSummary
 from agents.schemas import MacroBriefing
+from agents.skeptic_schemas import SkepticReport
 from agents.strategy_schemas import StrategyReport
 
 
@@ -28,6 +29,9 @@ class PipelineState(TypedDict, total=False):
     tickers: list[str]
     use_llm: bool
     conversation_context: str
+    date_after: str
+    date_before: str
+    doc_type: str
 
     # Per-stage outputs
     briefing: MacroBriefing | None
@@ -50,8 +54,12 @@ class PipelineResult(BaseModel):
     query: str
     original_query: str
     tickers: list[str] = Field(default_factory=list)
+    as_of: str = ""
+    evidence_after: str = ""
+    doc_type: str = ""
     decision: str = "no_trade"
     no_trade_reason: str = ""
+    skeptic: SkepticReport | None = None
 
     briefing: MacroBriefing | None = None
     risk: RiskSummary | None = None
@@ -79,7 +87,21 @@ class PipelineResult(BaseModel):
         if self.original_query != self.query:
             lines.append(f"(original query broadened from: '{self.original_query}')")
         lines.append(f"Route: {' -> '.join(self.route_log)}")
+        if self.as_of or self.evidence_after:
+            lines.append(
+                "Evidence window: "
+                + " ".join(
+                    part
+                    for part in (
+                        f"after {self.evidence_after}" if self.evidence_after else "",
+                        f"as of {self.as_of}" if self.as_of else "",
+                    )
+                    if part
+                )
+            )
         lines.append(f"Decision: {self.decision.upper().replace('_', ' ')}")
+        if self.skeptic is not None:
+            lines.append(f"Skeptic: {self.skeptic.stance} — {self.skeptic.summary}")
         if self.decision == "no_trade" and self.no_trade_reason:
             lines.append(f"Reason: {self.no_trade_reason}")
         if self.errors:

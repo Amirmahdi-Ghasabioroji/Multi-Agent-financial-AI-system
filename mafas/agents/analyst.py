@@ -8,7 +8,7 @@ from loguru import logger
 
 from agents.confidence import composite_confidence
 from agents.llm import DEFAULT_OLLAMA_MODEL, OllamaClient, OllamaError
-from agents.schemas import KeyPoint, MacroBriefing, SourceCitation
+from agents.schemas import KeyPoint, MacroBriefing, SourceCitation, link_claim_citations
 from rag.embedder import TextEmbedder
 from rag.retriever import VectorRetriever
 
@@ -137,36 +137,65 @@ class AnalystAgent:
         query: str,
         doc_type: str | None = None,
         date_after: str | None = None,
+        date_before: str | None = None,
         conversation_context: str | None = None,
         use_llm: bool = True,
     ) -> MacroBriefing:
-        """Retrieve evidence and synthesise a sourced, confidence-scored briefing."""
+        """Retrieve evidence and synthesise a sourced, confidence-scored briefing.
+
+        ``date_before`` is the as-of date. Documents dated after it are not
+        retrieved, so a historical question cannot see a later filing.
+        """
         logger.info("Analyst briefing requested: '{}'", query)
         hits = self.retriever.search(
             query,
             top_k=self.top_k,
             doc_type=doc_type,
             date_after=date_after,
+            date_before=date_before,
             score_threshold=self.score_threshold,
         )
         if not hits:
-            return self._empty_briefing(query, "No relevant documents found.")
+            briefing = self._empty_briefing(query, "No relevant documents found.")
+        else:
+            context, citations = self._build_context(hits)
+            if not use_llm:
+                briefing = self._retrieval_only_briefing(query, hits, citations)
+            else:
+                messages = self._build_messages(query, context, conversation_context)
+                try:
+                    parsed = self.llm.chat_json(messages)
+                except OllamaError as exc:
+                    logger.error("LLM synthesis failed: {}", exc)
+                    briefing = self._empty_briefing(query, f"LLM unavailable: {exc}")
+                    briefing.citations = citations
+                else:
+                    briefing = self._assemble_briefing(query, parsed, citations, hits)
+        return self._finish(briefing, date_after, date_before, doc_type)
 
-        context, citations = self._build_context(hits)
-        if not use_llm:
-            return self._retrieval_only_briefing(query, hits, citations)
-
-        messages = self._build_messages(query, context, conversation_context)
-
-        try:
-            parsed = self.llm.chat_json(messages)
-        except OllamaError as exc:
-            logger.error("LLM synthesis failed: {}", exc)
-            briefing = self._empty_briefing(query, f"LLM unavailable: {exc}")
-            briefing.citations = citations
-            return briefing
-
-        return self._assemble_briefing(query, parsed, citations, hits)
+    def _finish(
+        self,
+        briefing: MacroBriefing,
+        date_after: str | None,
+        date_before: str | None,
+        doc_type: str | None,
+    ) -> MacroBriefing:
+        """Stamp the evidence window and bind every claim to a real citation."""
+        briefing.evidence_after = date_after or ""
+        briefing.as_of = date_before or ""
+        briefing.doc_type = doc_type or ""
+        source_count = len(briefing.citations)
+        linked_points: list[KeyPoint] = []
+        ungrounded: list[str] = []
+        for point in briefing.key_points:
+            citations = link_claim_citations(point.citations, point.point, source_count)
+            if point.point.strip() and not citations:
+                ungrounded.append(point.point.strip())
+            linked_points.append(point.model_copy(update={"citations": citations}))
+        briefing.key_points = linked_points
+        briefing.summary_citations = link_claim_citations([], briefing.summary, source_count)
+        briefing.ungrounded_claims = ungrounded
+        return briefing
 
     def _retrieval_only_briefing(
         self,
@@ -233,7 +262,7 @@ class AnalystAgent:
                     )
                 )
             elif isinstance(raw_kp, str):
-                key_points.append(KeyPoint(point=raw_kp))
+                key_points.append(KeyPoint(point=raw_kp, citations=link_claim_citations([], raw_kp, len(citations))))
 
         llm_self = parsed.get("self_confidence")
         try:
@@ -292,6 +321,11 @@ def main() -> int:
         default=None,
         help="Only use sources dated on/after this YYYY-MM-DD.",
     )
+    parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Hide sources dated after this YYYY-MM-DD.",
+    )
     args = parser.parse_args()
 
     agent = build_analyst_agent()
@@ -307,6 +341,7 @@ def main() -> int:
         args.query,
         doc_type=args.doc_type,
         date_after=args.date_after,
+        date_before=args.as_of,
     )
     print("\n" + briefing.render() + "\n")
     return 0

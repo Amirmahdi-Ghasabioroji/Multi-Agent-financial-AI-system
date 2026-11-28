@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 JobKind = Literal[
     "pipeline",
@@ -54,6 +54,11 @@ class MacroBriefingDTO(BaseModel):
     key_points: list[KeyPointDTO] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     citations: list[SourceCitationDTO] = Field(default_factory=list)
+    summary_citations: list[int] = Field(default_factory=list)
+    ungrounded_claims: list[str] = Field(default_factory=list)
+    as_of: str = ""
+    evidence_after: str = ""
+    doc_type: str = ""
     confidence: float = Field(0.0, ge=0.0, le=1.0)
     confidence_breakdown: dict[str, float] = Field(default_factory=dict)
     llm_self_confidence: float | None = None
@@ -172,6 +177,25 @@ class StrategyReportDTO(BaseModel):
     generated_at: str = ""
 
 
+def _clean_iso_date(value: str | None) -> str | None:
+    """Accept a blank value as unset, and require YYYY-MM-DD otherwise."""
+    if value is None:
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        datetime.strptime(text, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("Dates must be YYYY-MM-DD.") from exc
+    return text
+
+
+def _check_evidence_window(date_after: str | None, date_before: str | None) -> None:
+    if date_after and date_before and date_before < date_after:
+        raise ValueError("The as-of date must be on or after the evidence start date.")
+
+
 class PipelineRunRequest(StrictRequest):
     """Input for a complete Analyst → Risk → Strategy → Execution run."""
 
@@ -182,22 +206,68 @@ class PipelineRunRequest(StrictRequest):
     demo_mode: bool = False
     conversation_id: str | None = None
     context: str | list[dict[str, Any]] | dict[str, Any] | None = None
+    date_after: str | None = None
+    date_before: str | None = Field(
+        default=None,
+        description="As-of date. Documents dated after this day are not retrieved.",
+    )
+    doc_type: str | None = Field(default=None, max_length=64)
 
     @field_validator("tickers")
     @classmethod
     def normalise_tickers(cls, value: list[str]) -> list[str]:
         return list(dict.fromkeys(item.strip().upper() for item in value if item.strip()))
 
+    @field_validator("date_after", "date_before")
+    @classmethod
+    def clean_dates(cls, value: str | None) -> str | None:
+        return _clean_iso_date(value)
+
+    @field_validator("doc_type")
+    @classmethod
+    def clean_doc_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
+
+    @model_validator(mode="after")
+    def evidence_window_order(self) -> "PipelineRunRequest":
+        _check_evidence_window(self.date_after, self.date_before)
+        return self
+
 
 class AnalystRunRequest(StrictRequest):
     """Input for the existing Analyst Agent."""
 
     query: str = Field(..., min_length=3, max_length=2000)
-    doc_type: str | None = None
+    doc_type: str | None = Field(default=None, max_length=64)
     date_after: str | None = None
+    date_before: str | None = Field(
+        default=None,
+        description="As-of date. Documents dated after this day are not retrieved.",
+    )
     demo_mode: bool = False
     conversation_id: str | None = None
     context: str | list[dict[str, Any]] | dict[str, Any] | None = None
+
+    @field_validator("date_after", "date_before")
+    @classmethod
+    def clean_dates(cls, value: str | None) -> str | None:
+        return _clean_iso_date(value)
+
+    @field_validator("doc_type")
+    @classmethod
+    def clean_doc_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
+
+    @model_validator(mode="after")
+    def evidence_window_order(self) -> "AnalystRunRequest":
+        _check_evidence_window(self.date_after, self.date_before)
+        return self
 
 
 class RiskRunRequest(StrictRequest):

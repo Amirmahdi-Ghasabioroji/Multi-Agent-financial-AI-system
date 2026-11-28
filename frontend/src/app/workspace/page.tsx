@@ -1,5 +1,7 @@
 "use client";
 
+import { ReadingControls } from "@/components/decision-desk";
+import { EvidenceWindow } from "@/components/evidence-window";
 import {
   Badge,
   ErrorState,
@@ -9,6 +11,7 @@ import {
   SectionHeading,
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { DEFAULT_READING, loadReadingPrefs, saveReadingPrefs, type ReadingPrefs } from "@/lib/reading";
 import type { Conversation, RunRequest } from "@/lib/types";
 import {
   BrainCircuit,
@@ -33,6 +36,10 @@ export default function PipelineWorkspace() {
   const [lookback, setLookback] = useState(90);
   const [useLlm, setUseLlm] = useState(true);
   const [demo, setDemo] = useState(true);
+  const [dateAfter, setDateAfter] = useState("");
+  const [dateBefore, setDateBefore] = useState("");
+  const [docType, setDocType] = useState("");
+  const [reading, setReading] = useState<ReadingPrefs>(DEFAULT_READING);
   const [contextMode, setContextMode] = useState<"one-shot" | "existing" | "new">(
     "one-shot",
   );
@@ -52,6 +59,7 @@ export default function PipelineWorkspace() {
         setContextMode("existing");
         setConversationId(requestedConversation);
       }
+      setReading(loadReadingPrefs());
       api
         .conversations()
         .then((response) => {
@@ -116,6 +124,9 @@ export default function PipelineWorkspace() {
         lookback_days: lookback,
         use_llm: useLlm,
         demo_mode: demo,
+        ...(dateAfter ? { date_after: dateAfter } : {}),
+        ...(dateBefore ? { date_before: dateBefore } : {}),
+        ...(docType ? { doc_type: docType } : {}),
         ...(activeConversationId
           ? { conversation_id: activeConversationId }
           : {}),
@@ -134,7 +145,7 @@ export default function PipelineWorkspace() {
       <PageHeader
         eyebrow="Orchestrated workflow"
         title="Pipeline workspace"
-        description="Frame a research question, define its context, and follow the structured hand-off through all four specialist agents."
+        description="Set the evidence window, choose how you want the result framed, and follow the hand-off through the four specialists. The skeptic is computed from that result."
       >
         <Badge tone={demo ? "amber" : "teal"}>
           {demo ? "Demo / frozen inputs" : "Live data requested"}
@@ -201,6 +212,28 @@ export default function PipelineWorkspace() {
                 </button>
               </div>
             </div>
+          </Panel>
+
+          <Panel>
+            <EvidenceWindow
+              dateAfter={dateAfter}
+              dateBefore={dateBefore}
+              docType={docType}
+              onDateAfter={setDateAfter}
+              onDateBefore={setDateBefore}
+              onDocType={setDocType}
+            />
+          </Panel>
+
+          <Panel>
+            <ReadingControls
+              framed={false}
+              prefs={reading}
+              onChange={(next) => {
+                setReading(next);
+                saveReadingPrefs(next);
+              }}
+            />
           </Panel>
 
           <Panel>
@@ -301,6 +334,9 @@ export default function PipelineWorkspace() {
                 onClick={() => {
                   setQuery("");
                   setTickers(["AAPL"]);
+                  setDateAfter("");
+                  setDateBefore("");
+                  setDocType("");
                   setError("");
                 }}
               >

@@ -115,7 +115,8 @@ describe("ResultView", () => {
       />,
     );
 
-    expect(screen.getByText("Inflation is moderating [1].")).toBeInTheDocument();
+    expect(screen.getAllByText(/Inflation is moderating/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "[1]" })).toBeInTheDocument();
     expect(screen.getByText("Medium")).toBeInTheDocument();
     expect(screen.getByText("Trend Following · AAPL · LONG")).toBeInTheDocument();
     expect(screen.getByText(/Positive simulated expectancy/)).toBeInTheDocument();
@@ -157,6 +158,50 @@ describe("ResultView", () => {
     expect(screen.getByText("Trade 1 · Trend Following · AAPL · LONG")).toBeInTheDocument();
     expect(screen.getByText("Trade 2 · Mean Reversion · MSFT · SHORT")).toBeInTheDocument();
     expect(screen.getByText("Verdict")).toBeInTheDocument();
+  });
+
+  it("shows the skeptic and the client memo on a finished run", () => {
+    render(
+      <ResultView
+        kind="pipeline"
+        result={{
+          query: "What changed in the rate path?",
+          decision: "no_trade",
+          no_trade_reason: "No setup cleared the floor.",
+          briefing: {
+            summary: "Policy is restrictive [1].",
+            confidence: 0.35,
+            key_points: [{ point: "Cuts are not in the minutes.", citations: [] }],
+            ungrounded_claims: ["Cuts are not in the minutes."],
+            citations: [
+              {
+                index: 1,
+                doc_type: "fomc_minutes",
+                date: "2024-01-31",
+                score: 0.7,
+                excerpt: "The Committee decided to maintain the target range.",
+              },
+            ],
+          },
+          skeptic: {
+            stance: "qualify",
+            summary: "Keep the caveats next to the conclusion.",
+            findings: [
+              {
+                code: "ungrounded_claim",
+                severity: "caution",
+                title: "A claim has no source badge",
+                detail: "One key point does not cite a retrieved chunk.",
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("A claim has no source badge")).toBeInTheDocument();
+    expect(screen.getByText("What changed in the rate path?")).toBeInTheDocument();
+    expect(screen.getByText("No source link")).toBeInTheDocument();
   });
 });
 

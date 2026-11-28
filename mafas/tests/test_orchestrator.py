@@ -20,8 +20,18 @@ class FakeAnalyst:
         self.calls = 0
         self.queries = []
 
-    def brief(self, query, doc_type=None, date_after=None, conversation_context=None, use_llm=True):
+    def brief(
+        self,
+        query,
+        doc_type=None,
+        date_after=None,
+        date_before=None,
+        conversation_context=None,
+        use_llm=True,
+        **_extra,
+    ):
         self.queries.append(query)
+        self.window = (date_after, date_before, doc_type)
         conf = self._confidences[min(self.calls, len(self._confidences) - 1)]
         self.calls += 1
         return MacroBriefing(query=query, summary="briefing text", confidence=conf)
@@ -246,11 +256,19 @@ def test_conversation_context_is_forwarded_to_analyst():
             query,
             doc_type=None,
             date_after=None,
+            date_before=None,
             conversation_context=None,
             use_llm=True,
+            **_extra,
         ):
             self.context = conversation_context
-            return super().brief(query, doc_type=doc_type, date_after=date_after, use_llm=use_llm)
+            return super().brief(
+                query,
+                doc_type=doc_type,
+                date_after=date_after,
+                date_before=date_before,
+                use_llm=use_llm,
+            )
 
     analyst = ContextAnalyst([0.8])
     p = _pipeline(
@@ -261,3 +279,25 @@ def test_conversation_context_is_forwarded_to_analyst():
     )
     p.run("What changed?", conversation_context="Earlier we discussed inflation.")
     assert analyst.context == "Earlier we discussed inflation."
+
+
+def test_evidence_window_reaches_the_analyst_and_skeptic():
+    analyst = FakeAnalyst([0.8])
+    p = _pipeline(
+        analyst,
+        FakeRisk(),
+        FakeStrategy([_setup(0.7)]),
+        FakeExecution(),
+    )
+    result = p.run(
+        "fed outlook",
+        date_after="2024-01-01",
+        date_before="2024-06-30",
+        doc_type="fomc_minutes",
+        use_llm=False,
+    )
+    assert analyst.window == ("2024-01-01", "2024-06-30", "fomc_minutes")
+    assert result.as_of == "2024-06-30"
+    assert result.evidence_after == "2024-01-01"
+    assert result.skeptic is not None
+    assert result.skeptic.stance in {"support", "qualify", "oppose"}

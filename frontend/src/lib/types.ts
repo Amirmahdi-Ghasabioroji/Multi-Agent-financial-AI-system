@@ -13,12 +13,14 @@ export type JsonRecord = Record<string, unknown>;
 
 export interface Citation {
   id?: string;
+  index?: number;
   title?: string;
   source?: string;
   url?: string;
   date?: string;
   score?: number;
   excerpt?: string;
+  doc_type?: string;
 }
 
 export interface Conversation {

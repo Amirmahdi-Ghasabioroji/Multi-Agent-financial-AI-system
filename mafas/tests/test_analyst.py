@@ -20,7 +20,20 @@ class FakeRetriever:
     def __init__(self, hits: list[dict]) -> None:
         self._hits = hits
 
-    def search(self, query, top_k=8, doc_type=None, date_after=None, score_threshold=0.4):
+    def search(
+        self,
+        query,
+        top_k=8,
+        doc_type=None,
+        date_after=None,
+        date_before=None,
+        score_threshold=0.4,
+    ):
+        self.last_search = {
+            "doc_type": doc_type,
+            "date_after": date_after,
+            "date_before": date_before,
+        }
         return self._hits
 
 
@@ -197,6 +210,36 @@ class TestAnalystAgent:
         assert "<conversation_context>" in prompt
         assert "LATEST TURN" in prompt
         assert len(prompt) < 20_000
+
+    def test_as_of_is_passed_to_retrieval_and_claims_are_linked(self, sample_hits) -> None:
+        retriever = FakeRetriever(sample_hits)
+        llm_response = {
+            "summary": "The Fed is on hold [1].",
+            "key_points": [
+                {"point": "Rates steady [1]", "citations": [], "confidence": 0.8},
+                {"point": "Invented margin expansion", "citations": [9], "confidence": 0.4},
+            ],
+            "risks": [],
+            "self_confidence": 0.5,
+        }
+        agent = AnalystAgent(retriever, FakeLLM(llm_response))
+        briefing = agent.brief(
+            "Fed stance",
+            doc_type="fomc_minutes",
+            date_after="2024-01-01",
+            date_before="2024-06-30",
+        )
+        assert retriever.last_search == {
+            "doc_type": "fomc_minutes",
+            "date_after": "2024-01-01",
+            "date_before": "2024-06-30",
+        }
+        assert briefing.as_of == "2024-06-30"
+        assert briefing.evidence_after == "2024-01-01"
+        assert briefing.key_points[0].citations == [1]
+        assert briefing.key_points[1].citations == []
+        assert briefing.ungrounded_claims == ["Invented margin expansion"]
+        assert briefing.summary_citations == [1]
 
     def test_render_produces_report(self, sample_hits) -> None:
         agent = AnalystAgent(FakeRetriever(sample_hits), FakeLLM({"summary": "Hold."}))

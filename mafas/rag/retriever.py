@@ -23,6 +23,16 @@ from rag.embedder import TextEmbedder
 _POINT_NAMESPACE = uuid.UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
 
+def evidence_date_bounds(
+    date_after: str | None,
+    date_before: str | None,
+) -> tuple[int | None, int | None]:
+    """Return inclusive YYYYMMDD bounds. Invalid dates are ignored by the caller."""
+    start = date_to_int(date_after) if date_after else None
+    end = date_to_int(date_before) if date_before else None
+    return start, end
+
+
 def chunk_point_id(text: str, source: str, chunk_index: int) -> str:
     """Deterministic UUID for a chunk based on its content and origin.
 
@@ -132,9 +142,15 @@ class VectorRetriever:
         top_k: int = 8,
         doc_type: str | None = None,
         date_after: str | None = None,
+        date_before: str | None = None,
         score_threshold: float = 0.40,
     ) -> list[dict]:
-        """Semantic search with optional metadata filters."""
+        """Semantic search with optional metadata filters.
+
+        ``date_before`` is an as-of ceiling: chunks dated after that day, and
+        chunks with no sortable date, are excluded. ``date_after`` remains an
+        inclusive lower bound.
+        """
         query_vector = self.embedder.embed(query)
         conditions = []
         if doc_type:
@@ -144,16 +160,21 @@ class VectorRetriever:
                     match=MatchValue(value=doc_type),
                 )
             )
-        if date_after:
-            date_after_int = date_to_int(date_after)
-            if date_after_int is not None:
-                conditions.append(
-                    FieldCondition(key="date_ts", range=Range(gte=date_after_int))
+        start, end = evidence_date_bounds(date_after, date_before)
+        if date_after and start is None:
+            logger.warning("Ignoring date_after='{}' (expected YYYY-MM-DD)", date_after)
+        if date_before and end is None:
+            logger.warning("Ignoring date_before='{}' (expected YYYY-MM-DD)", date_before)
+        if start is not None or end is not None:
+            conditions.append(
+                FieldCondition(
+                    key="date_ts",
+                    range=Range(
+                        **({"gte": start} if start is not None else {}),
+                        **({"lte": end} if end is not None else {}),
+                    ),
                 )
-            else:
-                logger.warning(
-                    "Ignoring date_after='{}' (expected YYYY-MM-DD)", date_after
-                )
+            )
         query_filter = Filter(must=conditions) if conditions else None
 
         # qdrant-client >=1.10 uses query_points(); .search() was removed.
