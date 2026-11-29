@@ -17,14 +17,13 @@ function formatMetricValue(value: unknown, unit?: string | null) {
   return String(value);
 }
 
-function suiteIcon(suite: string) {
-  if (suite === "rag") return BrainCircuit;
-  if (suite === "simulation") return BarChart3;
-  if (suite === "risk") return ShieldCheck;
-  if (suite === "analyst") return Sparkles;
-  if (suite === "gates") return GitBranch;
-  if (suite === "strategy") return Gauge;
-  return Gauge;
+function SuiteIcon({ suite }: { suite: string }) {
+  if (suite === "rag") return <BrainCircuit size={18} />;
+  if (suite === "simulation") return <BarChart3 size={18} />;
+  if (suite === "risk") return <ShieldCheck size={18} />;
+  if (suite === "analyst") return <Sparkles size={18} />;
+  if (suite === "gates") return <GitBranch size={18} />;
+  return <Gauge size={18} />;
 }
 
 function MetricGrid({ metrics }: { metrics: JsonRecord[] }) {
@@ -44,7 +43,7 @@ function MetricGrid({ metrics }: { metrics: JsonRecord[] }) {
 }
 
 function SuitePanel({ suite }: { suite: JsonRecord }) {
-  const Icon = suiteIcon(String(suite.suite ?? ""));
+  const suiteName = String(suite.suite ?? "");
   const metrics = Array.isArray(suite.metrics)
     ? suite.metrics.map(asRecord)
     : [];
@@ -59,7 +58,7 @@ function SuitePanel({ suite }: { suite: JsonRecord }) {
         detail={`Status: ${status}${suite.duration_ms ? ` · ${compactNumber(suite.duration_ms)} ms` : ""}`}
         action={
           <div className="agent-card-icon">
-            <Icon size={18} />
+            <SuiteIcon suite={suiteName} />
           </div>
         }
       />

@@ -11,7 +11,14 @@ import {
   SectionHeading,
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { DEFAULT_READING, loadReadingPrefs, saveReadingPrefs, type ReadingPrefs } from "@/lib/reading";
+import {
+  DEFAULT_READING,
+  LENS_OPTIONS,
+  loadReadingPrefs,
+  saveReadingPrefs,
+  type ReadingLens,
+  type ReadingPrefs,
+} from "@/lib/reading";
 import type { Conversation, RunRequest } from "@/lib/types";
 import {
   BrainCircuit,
@@ -20,13 +27,52 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Target,
+  X,
   Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "SPY", "QQQ"];
+
+const BRIEF_PRESETS: Array<{
+  role: string;
+  title: string;
+  query: string;
+  tickers: string[];
+  lookback: number;
+  lens: ReadingLens;
+}> = [
+  {
+    role: "Analyst preset",
+    title: "Fed rate path & disinflation",
+    query:
+      "Assess FOMC minutes and macro evidence on inflation persistence, policy restrictiveness, and rate-cut timing over the next two quarters.",
+    tickers: ["SPY", "QQQ", "MSFT"],
+    lookback: 180,
+    lens: "evidence",
+  },
+  {
+    role: "Consultant preset",
+    title: "AI capex & margin thesis",
+    query:
+      "Evaluate the evidence for operating margin durability and AI infrastructure demand at NVIDIA and hyperscale peers, highlighting key downside risks.",
+    tickers: ["NVDA", "MSFT", "AMZN"],
+    lookback: 90,
+    lens: "memo",
+  },
+  {
+    role: "Quant preset",
+    title: "Cross-asset vol & playbook test",
+    query:
+      "Examine current volatility regime, pairwise correlation concentration, and risk-adjusted swing playbooks across mega-cap tech and index benchmarks.",
+    tickers: ["NVDA", "AAPL", "GOOGL", "SPY"],
+    lookback: 365,
+    lens: "diagnostics",
+  },
+];
 
 export default function PipelineWorkspace() {
   const router = useRouter();
@@ -52,14 +98,24 @@ export default function PipelineWorkspace() {
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      const requestedConversation = new URLSearchParams(
-        window.location.search,
-      ).get("conversation");
+      const params = new URLSearchParams(window.location.search);
+      const requestedConversation = params.get("conversation");
       if (requestedConversation) {
         setContextMode("existing");
         setConversationId(requestedConversation);
       }
-      setReading(loadReadingPrefs());
+      const saved = loadReadingPrefs();
+      const requestedLens = params.get("lens");
+      if (
+        requestedLens &&
+        LENS_OPTIONS.some((item) => item.id === requestedLens)
+      ) {
+        const updated = { ...saved, lens: requestedLens as ReadingLens };
+        setReading(updated);
+        saveReadingPrefs(updated);
+      } else {
+        setReading(saved);
+      }
       api
         .conversations()
         .then((response) => {
@@ -75,6 +131,11 @@ export default function PipelineWorkspace() {
     };
   }, []);
 
+  const visibleTickers = useMemo(
+    () => Array.from(new Set([...TICKERS, ...tickers])),
+    [tickers],
+  );
+
   const toggleTicker = (ticker: string) => {
     setTickers((current) =>
       current.includes(ticker)
@@ -84,13 +145,28 @@ export default function PipelineWorkspace() {
   };
 
   const addCustomTicker = () => {
-    const ticker = customTicker.trim().toUpperCase();
-    if (ticker && !tickers.includes(ticker)) setTickers((items) => [...items, ticker]);
+    const ticker = customTicker
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9./_-]/g, "");
+    if (ticker && !tickers.includes(ticker)) {
+      setTickers((items) => [...items, ticker]);
+    }
     setCustomTicker("");
   };
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const applyPreset = (preset: (typeof BRIEF_PRESETS)[number]) => {
+    setQuery(preset.query);
+    setTickers(preset.tickers);
+    setLookback(preset.lookback);
+    const nextReading: ReadingPrefs = { ...reading, lens: preset.lens };
+    setReading(nextReading);
+    saveReadingPrefs(nextReading);
+    setError("");
+  };
+
+  const executeSubmit = async () => {
+    if (submitting) return;
     if (!query.trim()) {
       setError("Describe the financial research question before starting.");
       return;
@@ -140,12 +216,20 @@ export default function PipelineWorkspace() {
     }
   };
 
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await executeSubmit();
+  };
+
+  const activeLensLabel =
+    LENS_OPTIONS.find((item) => item.id === reading.lens)?.label ?? "Decision desk";
+
   return (
     <>
       <PageHeader
         eyebrow="Orchestrated workflow"
         title="Pipeline workspace"
-        description="Set the evidence window, choose how you want the result framed, and follow the hand-off through the four specialists. The skeptic is computed from that result."
+        description="Set the evidence window, choose how you want the result framed, and follow the hand-off through the four specialists. The skeptic is computed deterministically from that result."
       >
         <Badge tone={demo ? "amber" : "teal"}>
           {demo ? "Demo / frozen inputs" : "Live data requested"}
@@ -156,42 +240,75 @@ export default function PipelineWorkspace() {
         <form className="stack" onSubmit={submit}>
           <Panel>
             <SectionHeading
-              eyebrow="Research brief"
-              title="Question & instruments"
-              detail="Specific questions produce more auditable outputs."
+              eyebrow="Quick templates"
+              title="Research brief"
+              detail="Pick a role preset to populate a structured brief, or write your own below."
+              action={<Sparkles size={17} style={{ color: "var(--accent)" }} />}
             />
+            <div className="preset-grid" style={{ marginBottom: 18 }}>
+              {BRIEF_PRESETS.map((preset) => (
+                <button
+                  type="button"
+                  key={preset.title}
+                  className="preset-button"
+                  onClick={() => applyPreset(preset)}
+                >
+                  <span>{preset.role}</span>
+                  <strong>{preset.title}</strong>
+                  <small>
+                    {preset.tickers.join(", ")} · {preset.lookback}d lookback
+                  </small>
+                </button>
+              ))}
+            </div>
+
             <div className="stack">
               <Field
                 label="Research query"
-                hint="Ask for evidence, conditions and risks—not a buy/sell instruction."
+                hint="Ask for evidence, conditions and risks—not a buy/sell instruction. Tip: press Ctrl+Enter to start."
               >
                 <textarea
                   className="textarea"
+                  aria-label="Research query"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                      event.preventDefault();
+                      void executeSubmit();
+                    }
+                  }}
                   placeholder="Assess the evidence for margin expansion at NVIDIA over the next two reported quarters, including material downside risks."
                   required
                 />
               </Field>
-              <Field label="Ticker universe">
+              <Field
+                label={`Ticker universe (${tickers.length} selected)`}
+                hint="Click chips to toggle instruments, or add custom symbols and pairs (e.g. AAPL/MSFT)."
+              >
                 <div className="chips" aria-label="Ticker selection">
-                  {TICKERS.map((ticker) => (
-                    <button
-                      className={`chip ${tickers.includes(ticker) ? "chip-active" : ""}`}
-                      type="button"
-                      onClick={() => toggleTicker(ticker)}
-                      aria-pressed={tickers.includes(ticker)}
-                      key={ticker}
-                    >
-                      {ticker}
-                    </button>
-                  ))}
+                  {visibleTickers.map((ticker) => {
+                    const selected = tickers.includes(ticker);
+                    const isCustom = !TICKERS.includes(ticker);
+                    return (
+                      <button
+                        className={`chip chip-green ${selected ? "chip-active" : ""}`}
+                        type="button"
+                        onClick={() => toggleTicker(ticker)}
+                        aria-pressed={selected}
+                        key={ticker}
+                      >
+                        {ticker}
+                        {isCustom && selected && <X size={12} aria-hidden />}
+                      </button>
+                    );
+                  })}
                 </div>
               </Field>
               <div className="inline-actions">
                 <input
                   className="input"
-                  style={{ maxWidth: 210 }}
+                  style={{ maxWidth: 220 }}
                   value={customTicker}
                   onChange={(event) => setCustomTicker(event.target.value)}
                   onKeyDown={(event) => {
@@ -200,7 +317,7 @@ export default function PipelineWorkspace() {
                       addCustomTicker();
                     }
                   }}
-                  placeholder="Add ticker"
+                  placeholder="Add ticker (e.g. TSLA, JPM)"
                   aria-label="Custom ticker"
                 />
                 <button
@@ -260,30 +377,37 @@ export default function PipelineWorkspace() {
               ))}
             </div>
             {contextMode === "existing" && (
-              <Field label="Conversation">
-                <select
-                  className="select"
-                  value={conversationId}
-                  onChange={(event) => setConversationId(event.target.value)}
-                >
-                  <option value="">Select research context…</option>
-                  {conversations.map((conversation) => (
-                    <option value={conversation.id} key={conversation.id}>
-                      {conversation.title ?? conversation.id}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <div style={{ marginTop: 12 }}>
+                <Field label="Conversation">
+                  <select
+                    className="select"
+                    value={conversationId}
+                    onChange={(event) => setConversationId(event.target.value)}
+                  >
+                    <option value="">Select research context…</option>
+                    {conversations.map((conversation) => (
+                      <option value={conversation.id} key={conversation.id}>
+                        {conversation.title ?? conversation.id}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
             )}
             {contextMode === "new" && (
-              <Field label="Conversation title" hint="Optional—MAFAS may infer one from the query.">
-                <input
-                  className="input"
-                  value={conversationTitle}
-                  onChange={(event) => setConversationTitle(event.target.value)}
-                  placeholder="Semiconductor margin watch"
-                />
-              </Field>
+              <div style={{ marginTop: 12 }}>
+                <Field
+                  label="Conversation title"
+                  hint="Optional—MAFAS may infer one from the query."
+                >
+                  <input
+                    className="input"
+                    value={conversationTitle}
+                    onChange={(event) => setConversationTitle(event.target.value)}
+                    placeholder="Semiconductor margin watch"
+                  />
+                </Field>
+              </div>
             )}
           </Panel>
 
@@ -303,7 +427,7 @@ export default function PipelineWorkspace() {
                   <option value={730}>2 years</option>
                 </select>
               </Field>
-              <label className="toggle-line">
+              <label className="toggle-line" style={{ alignSelf: "end" }}>
                 <span>LLM synthesis</span>
                 <input
                   type="checkbox"
@@ -312,7 +436,7 @@ export default function PipelineWorkspace() {
                   onChange={(event) => setUseLlm(event.target.checked)}
                 />
               </label>
-              <label className="toggle-line">
+              <label className="toggle-line" style={{ alignSelf: "end" }}>
                 <span>Demo / frozen data</span>
                 <input
                   type="checkbox"
@@ -322,7 +446,11 @@ export default function PipelineWorkspace() {
                 />
               </label>
             </div>
-            {error && <ErrorState message={error} />}
+            {error && (
+              <div style={{ marginTop: 14 }}>
+                <ErrorState message={error} />
+              </div>
+            )}
             <div className="button-row" style={{ marginTop: 18 }}>
               <button className="button button-primary" disabled={submitting}>
                 <Play size={16} />
@@ -347,15 +475,57 @@ export default function PipelineWorkspace() {
           </Panel>
         </form>
 
-        <div className="stack">
+        <aside className="stack sticky-aside">
+          <Panel>
+            <SectionHeading
+              eyebrow="Run blueprint"
+              title="Configuration summary"
+              detail="Live preview of parameters before execution."
+            />
+            <ul className="blueprint-list">
+              <li>
+                <span>Universe</span>
+                <strong className="mono">
+                  {tickers.length ? tickers.join(", ") : "None"}
+                </strong>
+              </li>
+              <li>
+                <span>Lookback</span>
+                <strong className="mono">{lookback} days</strong>
+              </li>
+              <li>
+                <span>Reading lens</span>
+                <strong>{activeLensLabel}</strong>
+              </li>
+              <li>
+                <span>Data mode</span>
+                <strong>{demo ? "Demo / frozen" : "Live providers"}</strong>
+              </li>
+              <li>
+                <span>Evidence filter</span>
+                <strong>
+                  {dateAfter || dateBefore || docType
+                    ? [
+                        dateAfter ? `from ${dateAfter}` : "",
+                        dateBefore ? `as of ${dateBefore}` : "",
+                        docType || "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Unbounded corpus"}
+                </strong>
+              </li>
+            </ul>
+          </Panel>
+
           <Panel>
             <SectionHeading eyebrow="Route preview" title="Agent hand-offs" />
             <div className="timeline">
               {[
-                [BrainCircuit, "Analyst", "Evidence and confidence"],
-                [ShieldCheck, "Risk", "Regime and constraints"],
-                [Target, "Strategy", "Scored playbooks"],
-                [Zap, "Execution", "Geometry and verdict"],
+                [BrainCircuit, "01 · Analyst", "Evidence and confidence"],
+                [ShieldCheck, "02 · Risk", "Regime and constraints"],
+                [Target, "03 · Strategy", "Scored playbooks"],
+                [Zap, "04 · Execution", "Backtest, MC & verdict"],
               ].map(([Icon, title, detail]) => {
                 const StageIcon = Icon as typeof BrainCircuit;
                 return (
@@ -370,6 +540,7 @@ export default function PipelineWorkspace() {
               })}
             </div>
           </Panel>
+
           <div className="callout callout-amber">
             <Database size={20} />
             <div>
@@ -381,17 +552,18 @@ export default function PipelineWorkspace() {
               </p>
             </div>
           </div>
+
           <div className="callout">
             <GitBranch size={20} />
             <div>
               <strong>Conversation-aware research</strong>
               <p>
-                Reusing context can improve continuity, but prior assumptions
-                should still be revalidated on every run.
+                Reusing context improves continuity across follow-up queries, while
+                each run re-verifies market and corpus guardrails.
               </p>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </>
   );

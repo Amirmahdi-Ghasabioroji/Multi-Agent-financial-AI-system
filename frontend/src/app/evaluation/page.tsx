@@ -10,6 +10,7 @@ import {
   PageHeader,
   Panel,
   SectionHeading,
+  StatusBadge,
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { shortDate } from "@/lib/format";
@@ -62,10 +63,7 @@ export default function EvaluationPage() {
   }, [load]);
 
   useEffect(() => {
-    if (!activeJobId) {
-      setActiveJob(null);
-      return;
-    }
+    if (!activeJobId) return;
     let cancelled = false;
     const refresh = async () => {
       try {
@@ -82,6 +80,8 @@ export default function EvaluationPage() {
       window.clearInterval(timer);
     };
   }, [activeJobId]);
+
+  const currentJob = activeJobId ? activeJob : null;
 
   const runEvaluation = async () => {
     setSubmitting(true);
@@ -102,13 +102,13 @@ export default function EvaluationPage() {
   };
 
   const report =
-    activeJob?.result && typeof activeJob.result === "object"
-      ? (activeJob.result as Record<string, unknown>)
+    currentJob?.result && typeof currentJob.result === "object"
+      ? (currentJob.result as Record<string, unknown>)
       : null;
 
   const running =
-    activeJob &&
-    !["succeeded", "completed", "failed", "cancelled"].includes(activeJob.status);
+    currentJob &&
+    !["succeeded", "completed", "failed", "cancelled"].includes(currentJob.status);
 
   return (
     <>
@@ -123,14 +123,14 @@ export default function EvaluationPage() {
       <div className="grid grid-evaluation">
         <div className="evaluation-main stack">
           {running ? (
-            <JobMonitor initialJob={activeJob} kind="pipeline" />
+            <JobMonitor initialJob={currentJob} kind="pipeline" />
           ) : report ? (
             <EvaluationReport report={report} />
-          ) : activeJob?.status === "failed" ? (
+          ) : currentJob?.status === "failed" ? (
             <ErrorState
               message={
-                typeof activeJob.error === "string"
-                  ? activeJob.error
+                typeof currentJob.error === "string"
+                  ? currentJob.error
                   : "Evaluation job failed."
               }
             />
@@ -228,11 +228,10 @@ export default function EvaluationPage() {
                         alignItems: "center",
                       }}
                     >
-                      <strong>{job.status}</strong>
+                      <StatusBadge status={job.status} />
                       <Link
                         href={`/reports/${job.id}`}
-                        className="button button-secondary"
-                        style={{ padding: "6px 10px", fontSize: "0.78rem" }}
+                        className="button button-secondary button-small"
                         onClick={(event) => event.stopPropagation()}
                       >
                         <ExternalLink size={13} />

@@ -12,6 +12,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { parseJsonObject, titleCase } from "@/lib/format";
 import type { AgentKind, RunRequest } from "@/lib/types";
+import clsx from "clsx";
 import {
   Braces,
   BrainCircuit,
@@ -20,12 +21,51 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Target,
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+
+const SPECIALIST_TABS: Array<{
+  kind: AgentKind;
+  step: string;
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}> = [
+  {
+    kind: "analyst",
+    step: "01",
+    label: "Analyst",
+    href: "/agents/analyst",
+    icon: BrainCircuit,
+  },
+  {
+    kind: "risk",
+    step: "02",
+    label: "Risk",
+    href: "/agents/risk",
+    icon: ShieldCheck,
+  },
+  {
+    kind: "strategy",
+    step: "03",
+    label: "Strategy",
+    href: "/agents/strategy",
+    icon: Target,
+  },
+  {
+    kind: "execution",
+    step: "04",
+    label: "Execution",
+    href: "/agents/execution",
+    icon: Zap,
+  },
+];
 
 const config: Record<
   AgentKind,
@@ -40,7 +80,7 @@ const config: Record<
   }
 > = {
   analyst: {
-    eyebrow: "Evidence specialist",
+    eyebrow: "Stage 01 · Evidence specialist",
     title: "Analyst workbench",
     description:
       "Retrieve and synthesize source-grounded evidence with an explicit confidence breakdown.",
@@ -51,7 +91,7 @@ const config: Record<
       "What evidence supports or challenges operating margin expansion over the next two quarters?",
   },
   risk: {
-    eyebrow: "Risk specialist",
+    eyebrow: "Stage 02 · Risk specialist",
     title: "Risk workbench",
     description:
       "Evaluate regime, volatility, correlation, concentration and risk-aware position sizing.",
@@ -59,10 +99,10 @@ const config: Record<
     accent: "Analyst packet → risk constraints",
     queryLabel: "Risk objective",
     queryPlaceholder:
-      "Evaluate portfolio and market risks relevant to this research packet.",
+      "Evaluate portfolio volatility regime, pairwise correlations and sizing constraints for this packet.",
   },
   strategy: {
-    eyebrow: "Strategy specialist",
+    eyebrow: "Stage 03 · Strategy specialist",
     title: "Strategy workbench",
     description:
       "Score playbooks against the evidence and risk packet, with visible suppression guardrails.",
@@ -70,18 +110,18 @@ const config: Record<
     accent: "Analysis + risk → scored setups",
     queryLabel: "Strategy objective",
     queryPlaceholder:
-      "Generate and score conditional research playbooks for this context.",
+      "Generate and score conditional research playbooks aligned with current volatility and macro bias.",
   },
   execution: {
-    eyebrow: "Execution specialist",
+    eyebrow: "Stage 04 · Execution specialist",
     title: "Execution workbench",
     description:
-      "Stress-test a structured setup against risk constraints and estimate execution geometry.",
+      "Stress-test a structured setup via historical signal replay and 5,000-path forward Monte Carlo.",
     icon: Zap,
     accent: "Setup + risk → simulated verdict",
     queryLabel: "Execution objective",
     queryPlaceholder:
-      "Evaluate the supplied setup and return entry, stop, target and expected R.",
+      "Evaluate the supplied setup and return ATR brackets, historical backtest metrics and forward expected R.",
   },
 };
 
@@ -231,7 +271,7 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
         demo_mode: demo,
       };
     }
-    payload = {...payload, ...(advanced.value ?? {})};
+    payload = { ...payload, ...(advanced.value ?? {}) };
 
     setSubmitting(true);
     setError("");
@@ -247,6 +287,25 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
 
   return (
     <>
+      <nav className="specialist-switcher" aria-label="Specialist workbenches">
+        {SPECIALIST_TABS.map((tab) => {
+          const TabIcon = tab.icon;
+          const active = tab.kind === kind;
+          return (
+            <Link
+              key={tab.kind}
+              href={tab.href}
+              className={clsx("specialist-tab", active && "specialist-tab-active")}
+              aria-current={active ? "page" : undefined}
+            >
+              <TabIcon size={15} aria-hidden />
+              <span className="mono">{tab.step}</span>
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
       <PageHeader
         eyebrow={details.eyebrow}
         title={details.title}
@@ -265,17 +324,35 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
               title="Specialist brief"
               detail={details.accent}
               action={
-                <div className="agent-card-icon">
-                  <Icon size={18} />
+                <div className="inline-actions">
+                  <button
+                    type="button"
+                    className="button button-secondary button-small"
+                    onClick={() => setQuery(details.queryPlaceholder)}
+                  >
+                    <Sparkles size={13} />
+                    Sample prompt
+                  </button>
+                  <div className="agent-card-icon">
+                    <Icon size={18} />
+                  </div>
                 </div>
               }
             />
             <div className="stack">
-              <Field label={details.queryLabel}>
+              <Field
+                label={details.queryLabel}
+                hint="Press Ctrl+Enter to execute immediately."
+              >
                 <textarea
                   className="textarea"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                   placeholder={details.queryPlaceholder}
                   required
                 />
@@ -325,7 +402,7 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
                 eyebrow="Upstream hand-off"
                 title="Paste structured outputs"
                 detail="Reuse a prior result or edit the JSON before running this agent."
-                action={<ClipboardPaste size={18} />}
+                action={<ClipboardPaste size={18} style={{ color: "var(--accent)" }} />}
               />
               <div className="stack">
                 <JsonInput
@@ -391,7 +468,11 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
                 placeholder={'{\n  "temperature": 0.2,\n  "metadata": {}\n}'}
               />
             </details>
-            {error && <ErrorState message={error} />}
+            {error && (
+              <div style={{ marginTop: 14 }}>
+                <ErrorState message={error} />
+              </div>
+            )}
             <div className="button-row" style={{ marginTop: 18 }}>
               <button className="button button-primary" disabled={submitting}>
                 <Play size={16} />
@@ -409,52 +490,52 @@ export function AgentWorkspace({ kind }: { kind: AgentKind }) {
           </Panel>
         </form>
 
-        <div className="stack">
+        <aside className="stack sticky-aside">
           <Panel>
-                <SectionHeading eyebrow="Output contract" title="What to expect" />
-                <div className="timeline">
-                  {kind === "analyst" && (
-                    <>
-                      <Preview label="Retrieve evidence" detail="Corpus search and citation scoring" />
-                      <Preview label="Synthesize" detail="Key findings, risks and caveats" />
-                      <Preview label="Calibrate" detail="Confidence component breakdown" />
-                    </>
-                  )}
-                  {kind === "risk" && (
-                    <>
-                      <Preview label="Classify regime" detail="Market and volatility state" />
-                      <Preview label="Map dependencies" detail="Full correlation structure" />
-                      <Preview label="Constrain" detail="Concentration and sizing" />
-                    </>
-                  )}
-                  {kind === "strategy" && (
-                    <>
-                      <Preview label="Set macro bias" detail="Evidence-adjusted stance" />
-                      <Preview label="Score playbooks" detail="Comparable setup ranking" />
-                      <Preview label="Suppress" detail="Guardrail-incompatible ideas" />
-                    </>
-                  )}
-                  {kind === "execution" && (
-                    <>
-                      <Preview label="Validate setup" detail="Risk and data prerequisites" />
-                      <Preview label="Build geometry" detail="Entry, stop and target" />
-                      <Preview label="Estimate outcome" detail="Probability, R and MAE" />
-                    </>
-                  )}
-                </div>
+            <SectionHeading eyebrow="Output contract" title="What to expect" />
+            <div className="timeline">
+              {kind === "analyst" && (
+                <>
+                  <Preview label="Retrieve evidence" detail="Corpus search and citation scoring" />
+                  <Preview label="Synthesize" detail="Key findings, risks and caveats" />
+                  <Preview label="Calibrate" detail="Confidence component breakdown" />
+                </>
+              )}
+              {kind === "risk" && (
+                <>
+                  <Preview label="Classify regime" detail="Market and volatility state" />
+                  <Preview label="Map dependencies" detail="Full correlation structure" />
+                  <Preview label="Constrain" detail="Concentration and sizing" />
+                </>
+              )}
+              {kind === "strategy" && (
+                <>
+                  <Preview label="Set macro bias" detail="Evidence-adjusted stance" />
+                  <Preview label="Score playbooks" detail="Comparable setup ranking" />
+                  <Preview label="Suppress" detail="Guardrail-incompatible ideas" />
+                </>
+              )}
+              {kind === "execution" && (
+                <>
+                  <Preview label="Replay history" detail="Non-overlapping playbook backtest" />
+                  <Preview label="Build geometry" detail="ATR entry, stop and target" />
+                  <Preview label="Bootstrap MC" detail="5,000-path probability, R and MAE" />
+                </>
+              )}
+            </div>
           </Panel>
           <div className="callout callout-amber">
-                <Database size={20} />
-                <div>
-                  <strong>Research simulation boundary</strong>
-                  <p>
-                    Agent outputs may use stale, incomplete or model-generated
-                    values. Validate against source data before any decision.
-                  </p>
-                </div>
-              </div>
+            <Database size={20} />
+            <div>
+              <strong>Research simulation boundary</strong>
+              <p>
+                Agent outputs may use stale, incomplete or model-generated
+                values. Validate against source data before any decision.
+              </p>
+            </div>
           </div>
-        </div>
+        </aside>
+      </div>
     </>
   );
 }

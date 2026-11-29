@@ -361,16 +361,19 @@ function CorrelationHeatmap({ data }: { data: JsonRecord }) {
           <div style={{ display: "contents" }} key={`row-${labels[rowIndex]}`}>
             <div className="heat-cell heat-label">{labels[rowIndex]}</div>
             {row.map((value, columnIndex) => {
-              const strength = Math.min(0.82, 0.13 + Math.abs(value) * 0.62);
+              const abs = Math.abs(value);
+              const strength = Math.min(0.88, 0.14 + abs * 0.68);
+              const lightText = strength > 0.5;
               return (
                 <div
                   className="heat-cell"
                   key={`${rowIndex}-${columnIndex}`}
                   style={{
+                    color: lightText && value >= 0 ? "#222629" : "#ffffff",
                     background:
                       value < 0
-                        ? `rgb(126 45 68 / ${strength})`
-                        : `rgb(19 105 97 / ${strength})`,
+                        ? `rgb(107 110 112 / ${strength})`
+                        : `rgb(134 194 50 / ${strength})`,
                   }}
                   title={`${labels[rowIndex]} / ${labels[columnIndex]}: ${value.toFixed(2)}`}
                 >
@@ -1249,6 +1252,16 @@ function AggregateResult({
   );
 }
 
+const JUMP_LABELS: Record<ResultSection, string> = {
+  decision: "Summary",
+  skeptic: "Caveats",
+  memo: "SCQA",
+  analyst: "Briefing",
+  risk: "Risk & Vol",
+  strategy: "Playbooks",
+  execution: "Simulation",
+};
+
 export function ResultView({
   result,
   kind = "pipeline",
@@ -1298,12 +1311,28 @@ export function ResultView({
   const [prefs, setPrefs] = useState(DEFAULT_READING);
 
   useEffect(() => {
-    setPrefs(loadReadingPrefs());
+    const timer = window.setTimeout(() => setPrefs(loadReadingPrefs()), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const updatePrefs = (next: typeof prefs) => {
     setPrefs(next);
     saveReadingPrefs(next);
+  };
+
+  const hasSection: Record<ResultSection, boolean> = {
+    decision: Object.keys(aggregate).length > 0,
+    skeptic:
+      (Array.isArray(skeptic.findings) && skeptic.findings.length > 0) ||
+      Boolean(skeptic.summary),
+    memo: Object.keys(root).length > 0,
+    analyst: Object.keys(analyst).length > 0,
+    risk: Object.keys(risk).length > 0,
+    strategy: Object.keys(strategy).length > 0,
+    execution:
+      Object.keys(executionComparison).length > 0 ||
+      executionCards.length > 0 ||
+      Object.keys(execution).length > 0,
   };
 
   const sections: Record<ResultSection, ReactNode> = {
@@ -1336,6 +1365,9 @@ export function ResultView({
     ),
   };
 
+  const orderedSections = sectionOrder(prefs);
+  const activeJumpSections = orderedSections.filter((section) => hasSection[section]);
+
   return (
     <div className="result-shell">
       <div className="result-summary">
@@ -1354,9 +1386,31 @@ export function ResultView({
         </Badge>
       </div>
       <ReadingControls prefs={prefs} onChange={updatePrefs} />
-      {sectionOrder(prefs).map((section) => (
-        <Fragment key={section}>{sections[section]}</Fragment>
-      ))}
+      {activeJumpSections.length > 2 && (
+        <nav className="result-jumpbar" aria-label="Jump to result section">
+          <span className="result-jumpbar-label">Jump to</span>
+          {activeJumpSections.map((section) => (
+            <a
+              key={section}
+              href={`#result-section-${section}`}
+              className="result-jump-link"
+            >
+              {JUMP_LABELS[section]}
+            </a>
+          ))}
+        </nav>
+      )}
+      {orderedSections.map((section) =>
+        hasSection[section] ? (
+          <div
+            key={section}
+            id={`result-section-${section}`}
+            className="result-anchor"
+          >
+            {sections[section]}
+          </div>
+        ) : null,
+      )}
       {!Object.keys(analyst).length &&
         !Object.keys(risk).length &&
         !Object.keys(strategy).length &&

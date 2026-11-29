@@ -271,6 +271,7 @@ export default function DataPage() {
               <Field label={`Type ${RESET_PHRASE} to continue`}>
                 <input
                   className="input mono"
+                  aria-label={`Type ${RESET_PHRASE} to continue`}
                   value={confirmation}
                   onChange={(event) => setConfirmation(event.target.value)}
                   autoComplete="off"
