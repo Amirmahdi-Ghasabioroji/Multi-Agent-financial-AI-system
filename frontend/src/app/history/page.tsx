@@ -16,8 +16,10 @@ import type { Job } from "@/lib/types";
 import {
   ExternalLink,
   FileJson,
+  FileText,
   GitBranch,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
@@ -103,6 +105,22 @@ export default function HistoryPage() {
           eyebrow="Filters"
           title="Find a run"
           detail={`${filtered.length} of ${jobs.length} jobs shown`}
+          action={
+            query || status !== "all" || kind !== "all" ? (
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={() => {
+                  setQuery("");
+                  setStatus("all");
+                  setKind("all");
+                }}
+              >
+                <RotateCcw size={13} />
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
         <div className="grid grid-3">
           <Field label="Search">
@@ -180,7 +198,9 @@ export default function HistoryPage() {
                   return (
                     <tr key={job.id}>
                       <td>
-                        <strong>{jobLabel(job)}</strong>
+                        <Link href={`/runs/${job.id}`} className="link">
+                          <strong>{jobLabel(job)}</strong>
+                        </Link>
                         <div className="faint mono">{job.id}</div>
                       </td>
                       <td>{titleCase(jobKind)}</td>
@@ -198,6 +218,14 @@ export default function HistoryPage() {
                             aria-label={`Open run monitor for ${jobLabel(job)}`}
                           >
                             <ExternalLink size={15} />
+                          </Link>
+                          <Link
+                            href={`/reports/${job.id}`}
+                            className="icon-button"
+                            title="Open executive report"
+                            aria-label={`Open executive report for ${jobLabel(job)}`}
+                          >
+                            <FileText size={15} />
                           </Link>
                           <a
                             href={api.exportUrl(job.id, "json")}

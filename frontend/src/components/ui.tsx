@@ -48,7 +48,7 @@ export function Badge({
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "teal" | "amber" | "red" | "blue";
+  tone?: "neutral" | "accent" | "teal" | "amber" | "red" | "blue";
 }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
@@ -88,7 +88,7 @@ export function Metric({
   value: ReactNode;
   detail?: ReactNode;
   icon?: LucideIcon;
-  tone?: "neutral" | "teal" | "amber" | "red";
+  tone?: "neutral" | "accent" | "teal" | "amber" | "red";
 }) {
   return (
     <div className={`metric metric-${tone}`}>

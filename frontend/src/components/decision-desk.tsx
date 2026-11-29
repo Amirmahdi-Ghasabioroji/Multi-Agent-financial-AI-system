@@ -29,6 +29,17 @@ export function ReadingControls({
         eyebrow="How to read this run"
         title="Same result, your framing"
         detail={active?.detail}
+        action={
+          <Badge tone="accent">
+            {prefs.lens === "evidence"
+              ? "Analyst view"
+              : prefs.lens === "diagnostics"
+                ? "Quant view"
+                : prefs.lens === "memo"
+                  ? "Consultant view"
+                  : "PM / Desk view"}
+          </Badge>
+        }
       />
       <div className="chips" role="group" aria-label="Reading mode">
         {LENS_OPTIONS.map((item) => (

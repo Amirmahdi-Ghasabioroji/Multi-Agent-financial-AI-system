@@ -15,12 +15,14 @@ import { api, errorMessage } from "@/lib/api";
 import { jobLabel, jobQuery, jobTickers, shortDate, titleCase } from "@/lib/format";
 import type { Job, RunKind } from "@/lib/types";
 import {
+  ArrowLeft,
   Download,
   FileJson,
   FileText,
   Printer,
   Scale,
 } from "lucide-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -61,6 +63,10 @@ export default function ReportPage() {
           title={job ? jobLabel(job) : "Research report"}
           description="Print this structured result or use your browser’s Save as PDF option. Export links preserve the backend representation."
         >
+          <Link href={`/runs/${id}`} className="button button-secondary">
+            <ArrowLeft size={15} />
+            Run monitor
+          </Link>
           <button
             className="button button-primary"
             onClick={() => window.print()}
